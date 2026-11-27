@@ -1,5 +1,7 @@
 # Syllaber — Syllabes et sonorités
 
+**Sonorités par strophe.** Après l’analyse, descendez à **Sonorités remarquables**. Son sélecteur **Vers / Strophes** modifie uniquement ce récapitulatif ; l’analyse principale garde ses inventaires par vers. En **Strophes**, cliquer sur les sons remarquables cumule leurs surbrillances dans les vers du groupe et y ramène directement. Recliquez sur un son pour masquer sa couleur, puis la rétablir. La version autonome `downloads/syllaber.html` fonctionne hors ligne. Un aperçu de développement local se lance avec `npm run preview` à l’adresse `http://127.0.0.1:8767/`. Les résultats des contrôles figurent dans [validation/validation-locale.json](validation/validation-locale.json), avec les [captures ordinateur](validation/stanza-desktop.png) et [mobile](validation/stanza-mobile.png).
+
 **Compteur de syllabes et analyse des rimes, sonorités et césures de la poésie française. Gratuit, sans compte, avec une version autonome hors ligne.**<br>
 **A free French syllable counter and poetry analysis tool for rhymes, sound patterns and estimated caesuras, with a self-contained offline version.**
 
@@ -22,7 +24,7 @@ Le texte d’exemple est **Le Bateau ivre**, d’Arthur Rimbaud, dans l’éditi
 | **Rimes** | Affiche le genre **Fem. / Masc.**, la lettre de chaque famille, la disposition et la richesse. |
 | **Disposition** | Reconnaît les rimes plates, croisées, embrassées et redoublées. Les lettres restent cohérentes dans tout le poème. |
 | **Richesse** | Distingue les rimes pauvres, suffisantes et riches grâce à des couleurs. |
-| **Sonorités** | Repère les allitérations et les assonances. Cliquez sur un son pour isoler ses occurrences, puis pour masquer ou rétablir sa couleur. |
+| **Sonorités** | L’analyse principale reste par vers ; **×1** y ajoute les sons uniques de chaque vers. Dans **Sonorités remarquables**, choisissez **Vers** (par défaut) ou **Strophes**. Seuls les sons remarquables des strophes renvoient au texte principal pour y isoler leurs occurrences. **Tous les sons** ouvre l’inventaire complet du groupe dans le récapitulatif. |
 | **Césure** | Propose des coupes en // bleu clair et écrit le découpage au-dessus, comme 6/6 ou 4/4/4. En dernier recours, elle choisit la frontière entre mots la plus proche de la moitié. |
 | **Rimes internes** | Indique **Interne** et trace du doré au-dessus des lettres qui portent les sons communs à deux césures, dans une fenêtre de huit vers d’une strophe. |
 | **Règle classique** | Affiche une coche ou une croix pour les deux contrôles définis dans la notice, concernant les finales en **-ées** et le **e muet après voyelle**. |
@@ -59,7 +61,7 @@ The example poem is **Le Bateau ivre** by Arthur Rimbaud, from the 1942 edition 
 | **Rhymes** | **Fem. / Masc.** endings, rhyme-family letters, rhyme schemes and rhyme richness. |
 | **Rhyme schemes** | Paired, alternating, enclosed and repeated rhymes. Family letters remain consistent throughout the poem. |
 | **Rhyme richness** | Colour-coded poor, sufficient and rich rhymes, based on shared final sounds. |
-| **Sound patterns** | Alliteration and assonance. Select a sound to focus its occurrences, then hide or restore its colour. |
+| **Sound patterns** | The main analysis stays per verse; **×1** adds each verse’s unique sounds. The bottom summary has a **Vers / Strophes** selector, defaulting to **Vers**. Only remarkable stanza sounds navigate to and isolate occurrences in the main text. **Tous les sons** opens the full stanza inventory within the summary. |
 | **Caesura** | Estimated light-blue // cuts with the chosen division above them, such as 6/6 or 4/4/4. When the estimate is uncertain, the nearest word boundary to the midpoint is used. |
 | **Internal rhymes** | An **Interne** label and gold marks over matching letters at caesuras in two different lines, within an eight-line window in a stanza. |
 | **Classical checks** | A tick or cross for the two documented checks involving **-ées** endings and a **mute e after a vowel**. |

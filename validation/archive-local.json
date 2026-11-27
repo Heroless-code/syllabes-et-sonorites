@@ -1,0 +1,18 @@
+{
+  "created": true,
+  "version": 3,
+  "createdAt": "2026-11-27T20:42:37.713Z",
+  "description": "Cumul des sonorités remarquables par strophe, masquage et restauration indépendants, état partagé avec Tous les sons et sélection vide sans retour automatique des couleurs.",
+  "baseCommit": "18985c5d79f2b27c8a1abda1efad9b77cdbd0390",
+  "html": {
+    "filename": "downloads/syllaber.html",
+    "bytes": 11220278,
+    "sha256": "892cb787108d386aba01a6f37c12f5ffe9e583277ebcc334554cfd69feaeb533"
+  },
+  "archive": {
+    "filename": "Syllaber - Strophes - version locale 3.zip",
+    "bytes": 24471400,
+    "sha256": "bc16237416086b53ace47c88d6341f95402b46e40a03eb366eb8dbc2866e7158"
+  },
+  "filesVerified": 54
+}

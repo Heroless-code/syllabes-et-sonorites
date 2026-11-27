@@ -6,7 +6,9 @@
   "description": "Syllaber — compteur de syllabes et analyse des rimes, sonorités et césures de la poésie française",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node tests/regression.mjs && node tests/regression.mjs --standalone"
+    "preview": "node scripts/preview.mjs",
+    "test": "node tests/stanza-sonorities.mjs && node tests/regression.mjs && node tests/regression.mjs --standalone",
+    "test:browser": "node tests/stanza-browser.mjs && node tests/stanza-browser.mjs --hosted"
   },
   "engines": {
     "node": ">=22"

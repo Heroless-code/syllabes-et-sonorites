@@ -1,0 +1,169 @@
+{
+  "distribution": "hosted-local",
+  "source": "index.html",
+  "sha256": "f990a04c93e4aba6d94b2c095b837af1f314ca321fa28ac7978aad0447b949d4",
+  "browser": "158.0.8127.38",
+  "offline": false,
+  "remoteRequests": [
+    "http://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js?[parameters omitted]",
+    "https://heroless-code.github.io/syllabes-et-sonorites/assets/icon.svg"
+  ],
+  "blockedRemoteRequests": [
+    "http://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js?[parameters omitted]"
+  ],
+  "optionalIconRequests": [
+    "https://heroless-code.github.io/syllabes-et-sonorites/assets/icon.svg"
+  ],
+  "errors": [],
+  "checks": [
+    {
+      "name": "Vers is the initial summary; Vers/Strophes is below its heading and absent from the top toolbar",
+      "passed": true
+    },
+    {
+      "name": "switching only the bottom summary preserves the exact main DOM, verse counts and measures",
+      "passed": true
+    },
+    {
+      "name": "eight per-verse singletons qualify a stanza and its shortcut isolates all eight with top ×1 off",
+      "passed": true
+    },
+    {
+      "name": "stanza shortcuts affect only their own stanza and retain other stanza selections",
+      "passed": true
+    },
+    {
+      "name": "the expanded stanza inventory keeps multiple selection and focus/hide/restore",
+      "passed": true
+    },
+    {
+      "name": "remarkable shortcuts cumulate consonants and vowels and independently hide or restore each sound",
+      "passed": true
+    },
+    {
+      "name": "hiding the last stanza sound leaves no overview and persists through rerendering and scope changes",
+      "passed": true
+    },
+    {
+      "name": "verse and stanza selections restore separately without changing the per-verse main layout",
+      "passed": true
+    },
+    {
+      "name": "a local verse click returns its stanza to verse controls and leaves other stanzas untouched",
+      "passed": true
+    },
+    {
+      "name": "editing a verse selection in Vers preserves inactive stanza selections and their expanded inventory",
+      "passed": true
+    },
+    {
+      "name": "remarkable verse chips highlight only their copied verse and never navigate or alter the main analysis",
+      "passed": true
+    },
+    {
+      "name": "adding a remarkable stanza sound reopens its filter and keeps other selected sounds",
+      "passed": true
+    },
+    {
+      "name": "Tous les sons expands only the bottom inventory, including its own pale ×1 without changing top ×1",
+      "passed": true
+    },
+    {
+      "name": "23 continuous lines retain 3 sound anchors, 2 notable passages and no artificial rhyme boundary",
+      "passed": true
+    },
+    {
+      "name": "explicit long stanzas and whitespace separators preserve full groups and visible numbering",
+      "passed": true
+    },
+    {
+      "name": "leading and trailing blanks alone still allow ten-line passages",
+      "passed": true
+    },
+    {
+      "name": "seven occurrences stay below the stanza threshold while four still qualify a verse",
+      "passed": true
+    },
+    {
+      "name": "a remarkable single-line prose paragraph isolates and navigates directly",
+      "passed": true
+    },
+    {
+      "name": "oi/ui stanza selections retain all grapheme segments without double-counting their vowels",
+      "passed": true
+    },
+    {
+      "name": "global and local verse category filters keep their own scope and all counts stay unchanged",
+      "passed": true
+    },
+    {
+      "name": "NFC and NFD preserve exact source text, per-verse counts and stanza anchors",
+      "passed": true
+    },
+    {
+      "name": "Bateau ivre preserves 100 verse inventories, 25 stanzas, rhymes, caesuras and measures",
+      "passed": true
+    },
+    {
+      "name": "new analyses clear stanza selections while edits leave the previous result explicitly marked",
+      "passed": true
+    },
+    {
+      "name": "editing during an analysis frame cannot mix old and new results",
+      "passed": true
+    },
+    {
+      "name": "keyboard selects a remarkable stanza, then cycles an inventory sound with a visible focus",
+      "passed": true
+    },
+    {
+      "name": "touch can cumulate, hide and restore remarkable stanza sounds at 390 pixels",
+      "passed": true
+    },
+    {
+      "name": "a thousand-line text retains 100 passages and per-verse main inventories without retranscribing on selection",
+      "passed": true
+    },
+    {
+      "name": "a long explicit stanza and a long wrapped prose paragraph remain whole",
+      "passed": true
+    },
+    {
+      "name": "compact per-verse view and bottom stanza inventory fit 320×900",
+      "passed": true
+    },
+    {
+      "name": "compact per-verse view and bottom stanza inventory fit 390×844",
+      "passed": true
+    },
+    {
+      "name": "compact per-verse view and bottom stanza inventory fit 768×1024",
+      "passed": true
+    },
+    {
+      "name": "compact per-verse view and bottom stanza inventory fit 1280×1000",
+      "passed": true
+    },
+    {
+      "name": "compact per-verse view and bottom stanza inventory fit 844×390",
+      "passed": true
+    },
+    {
+      "name": "200% zoom keeps grouping and wrapped controls usable",
+      "passed": true
+    },
+    {
+      "name": "standalone works isolated offline and no application errors or required remote requests occur",
+      "passed": true
+    }
+  ],
+  "metrics": {
+    "startupMs": 640,
+    "thousandLinesMs": 3488,
+    "thousandLineShortcutMs": 288,
+    "thousandLineLocalSelectionMs": 204,
+    "longStanzaMs": 591
+  },
+  "passed": 35,
+  "failed": 0
+}

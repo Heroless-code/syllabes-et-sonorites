@@ -1,0 +1,97 @@
+{
+  "application": "Syllaber - Recapitulatif Vers / Strophes",
+  "status": "validation locale",
+  "baseCommit": "18985c5d79f2b27c8a1abda1efad9b77cdbd0390",
+  "createdAt": "2026-11-27T20:42:27.393Z",
+  "artifacts": {
+    "standalone": {
+      "file": "downloads/syllaber.html",
+      "sha256": "892cb787108d386aba01a6f37c12f5ffe9e583277ebcc334554cfd69feaeb533"
+    },
+    "hosted": {
+      "file": "index.html",
+      "sha256": "f990a04c93e4aba6d94b2c095b837af1f314ca321fa28ac7978aad0447b949d4"
+    }
+  },
+  "checks": {
+    "stanzaEngine": {
+      "passed": 33,
+      "failed": 0,
+      "report": "validation/stanza-sonorities.json"
+    },
+    "existingRegression": {
+      "hosted": "passed",
+      "standalone": "passed",
+      "commands": [
+        "node tests/regression.mjs",
+        "node tests/regression.mjs --standalone"
+      ]
+    },
+    "browser": {
+      "standalone": {
+        "passed": 35,
+        "failed": 0,
+        "report": "validation/stanza-browser.json"
+      },
+      "hosted": {
+        "passed": 35,
+        "failed": 0,
+        "report": "validation/stanza-browser-hosted.json"
+      }
+    },
+    "interactions": "Cumul alliterations et assonances, masquage, restauration, dernier son masque, segments oi partages, clavier et interaction tactile a 390 pixels verifies."
+  },
+  "policy": {
+    "lineMinimumOccurrences": 4,
+    "stanzaMinimumOccurrences": 8,
+    "stanzaMinimumWords": 4,
+    "maximumSyntheticLines": 10,
+    "explicitStanzas": "entire",
+    "reading": "existing classical reading per line"
+  },
+  "measurements": {
+    "standalone": {
+      "startupMs": 573,
+      "thousandLinesMs": 2595,
+      "thousandLineShortcutMs": 224,
+      "thousandLineLocalSelectionMs": 158,
+      "longStanzaMs": 509
+    },
+    "hosted": {
+      "startupMs": 640,
+      "thousandLinesMs": 3488,
+      "thousandLineShortcutMs": 288,
+      "thousandLineLocalSelectionMs": 204,
+      "longStanzaMs": 591
+    }
+  },
+  "screenshots": [
+    "validation/stanza-desktop.png",
+    "validation/stanza-mobile.png",
+    "validation/stanza-desktop-isolation.png",
+    "validation/stanza-mobile-isolation.png"
+  ],
+  "limitations": [
+    "Lecture phonétique classique conservée, y compris pour les paragraphes.",
+    "Le caractère remarquable correspond à un seuil exploratoire, sans preuve d’intention littéraire.",
+    "Les correspondances graphiques incertaines restent sans surbrillance.",
+    "Le HTML autonome a été testé sans aucune requête HTTP. La version web conserve son favicon distant facultatif préexistant."
+  ],
+  "preview": {
+    "command": "node scripts/preview.mjs 8767",
+    "url": "http://127.0.0.1:8767/"
+  },
+  "publication": "Demande explicite de l’utilisateur requise.",
+  "localVersion": 3,
+  "behavior": {
+    "mainAnalysis": "Toujours par vers.",
+    "summaryDefault": "Vers",
+    "selectorLocation": "Sous le titre Sonorites remarquables.",
+    "summarySwitch": "Change uniquement le recapitulatif, sans remplacer les inventaires des vers.",
+    "stanzaShortcut": "Ajoute les sons a la selection du groupe; un autre clic masque la couleur et le suivant la retablit parmi les sons selectionnes. Navigation au premier vers conservee.",
+    "verseShortcut": "Agit uniquement dans la copie du vers du recapitulatif.",
+    "completeStanzaInventory": "Tous les sons ouvre un inventaire local, y compris les sons uniques; le bouton principal x1 reste par vers.",
+    "emptyStanzaSelection": "Masquer le dernier son ne retablit ni les autres couleurs ni une precedente selection par vers.",
+    "sharedSelection": "Les raccourcis remarquables et Tous les sons partagent la selection et les masques de chaque strophe."
+  }
+}

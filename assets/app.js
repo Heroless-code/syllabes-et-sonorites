@@ -2464,6 +2464,227 @@ function renderSonorityPanel(row,analysis,{selected,onSelect,categories={alliter
 
 return {focusSonority,markSounds,renderSonorityPanel};
 })();
+__modules["stanza-sonorities.js"] = (() => {
+  const STANZA_POLICY = Object.freeze({
+    maximumPassageLines: 10,
+    lineMinimumOccurrences: 4,
+    minimumOccurrences: 8,
+    minimumWords: 4,
+    summaryLimit: 3,
+    ranking: '4 × category density + 2 × word coverage + proximity + spread; schwa ×0.70, r ×0.85'
+  });
+  const categories = ['alliterations', 'assonances'];
+  const isBlank = text => /^[\s\p{White_Space}]*$/u.test(text);
+  const round = number => Math.round(number * 1_000_000) / 1_000_000;
+  const absolutePosition = (offset, position) => Number.isInteger(position) ? offset + position : null;
+
+  function compareSounds(first, second) {
+    return Number(second.repeated) - Number(first.repeated)
+      || second.rankScore - first.rankScore
+      || second.wordCount - first.wordCount
+      || second.count - first.count
+      || first.phone.localeCompare(second.phone, 'fr');
+  }
+
+  function prepareLines(analysis) {
+    let sourceOffset = 0;
+    let number = 0;
+    return (analysis?.lines || []).map((line, index) => {
+      const original = String(line.original || '');
+      const record = {
+        line,
+        original,
+        lineIndex: Number.isInteger(line.lineIndex) ? line.lineIndex : index,
+        sourceOffset,
+        number: isBlank(original) ? null : ++number
+      };
+      // Input line endings have already been normalized by the application.
+      sourceOffset += original.length + 1;
+      return record;
+    });
+  }
+
+  function splitGroups(lines) {
+    const first = lines.findIndex(line => line.number !== null);
+    if (first === -1) return {explicit: false, groups: []};
+    let last = lines.length - 1;
+    while (lines[last].number === null) last--;
+    const content = lines.slice(first, last + 1);
+    const explicit = content.some(line => line.number === null);
+    const groups = [];
+    let current = [];
+    for (const line of content) {
+      if (line.number === null) {
+        if (current.length) groups.push(current);
+        current = [];
+      } else {
+        current.push(line);
+        if (!explicit && current.length === STANZA_POLICY.maximumPassageLines) {
+          groups.push(current);
+          current = [];
+        }
+      }
+    }
+    if (current.length) groups.push(current);
+    return {explicit, groups};
+  }
+
+  function copyOccurrence(occurrence, record, phoneOffset) {
+    const graphSpans = (occurrence.graphSpans || []).map(span => ({
+      ...span,
+      lineIndex: record.lineIndex,
+      key: `${record.lineIndex}:${span.tokenIndex}:${span.segmentIndex}`,
+      globalStart: absolutePosition(record.sourceOffset, span.start),
+      globalEnd: absolutePosition(record.sourceOffset, span.end)
+    }));
+    const wordKey = `${record.lineIndex}:${occurrence.wordId}`;
+    return {
+      ...occurrence,
+      lineIndex: record.lineIndex,
+      lineNumber: record.number,
+      lineStart: record.sourceOffset,
+      localWordId: occurrence.wordId,
+      wordId: wordKey,
+      wordKey,
+      key: `${record.lineIndex}:${occurrence.tokenIndex}:${occurrence.kind}:${occurrence.phone}:${occurrence.phonemeIndex}`,
+      globalPhoneIndex: phoneOffset + occurrence.phoneIndex,
+      globalWordStart: absolutePosition(record.sourceOffset, occurrence.wordStart),
+      globalWordEnd: absolutePosition(record.sourceOffset, occurrence.wordEnd),
+      globalSourceStart: absolutePosition(record.sourceOffset, occurrence.sourceStart),
+      globalSourceEnd: absolutePosition(record.sourceOffset, occurrence.sourceEnd),
+      reasons: [...(occurrence.reasons || [])],
+      graphSpans
+    };
+  }
+
+  function makeSound(phone, kind, occurrences, words, totalPhones, categoryCount) {
+    const wordIds = [...new Set(occurrences.map(occurrence => occurrence.wordId))];
+    const lineIndices = [...new Set(occurrences.map(occurrence => occurrence.lineIndex))];
+    const count = occurrences.length;
+    const wordCount = wordIds.length;
+    const first = occurrences[0].globalPhoneIndex;
+    const last = occurrences.at(-1).globalPhoneIndex;
+    const averageGap = count > 1 ? (last - first) / (count - 1) : 0;
+    const metrics = {
+      density: round(count / Math.max(1, categoryCount)),
+      coverage: round(wordCount / Math.max(1, words.size)),
+      proximity: count > 1 ? round(1 / Math.max(1, averageGap)) : 0,
+      spread: round((last - first) / Math.max(1, totalPhones - 1)),
+      averageGap: round(averageGap)
+    };
+    let weight = 1;
+    if (phone.replace(/ː/gu, '') === 'ə') weight = 0.7;
+    if (phone === 'ʁ') weight = 0.85;
+    const rankScore = round((4 * metrics.density + 2 * metrics.coverage
+      + metrics.proximity + metrics.spread) * weight);
+    const uncertainCount = occurrences.filter(occurrence => occurrence.uncertain).length;
+    const unalignedCount = occurrences.filter(occurrence => !occurrence.alignmentCertain).length;
+    return {
+      phone,
+      kind,
+      count,
+      wordCount,
+      lineCount: lineIndices.length,
+      lineIndices,
+      wordIds,
+      words: wordIds.map(id => words.get(id)),
+      occurrences,
+      semiConsonant: occurrences.some(occurrence => occurrence.semiConsonant),
+      singleton: count === 1,
+      repeated: count >= 2,
+      prominent: wordCount >= STANZA_POLICY.minimumWords,
+      internalOnly: count >= 2 && wordCount === 1,
+      uncertain: uncertainCount > 0,
+      uncertainCount,
+      unalignedCount,
+      metrics,
+      rankScore,
+      rankingReason: 'Classement par densité dans la catégorie, couverture des mots, proximité et étendue.'
+        + (weight < 1 ? ` Pondération prudente de /${phone}/ ; décompte inchangé.` : '')
+    };
+  }
+
+  function aggregateGroup(records, index, explicit) {
+    const words = new Map();
+    const collected = {alliterations: new Map(), assonances: new Map()};
+    const categoryCounts = {alliterations: 0, assonances: 0};
+    let totalPhones = 0;
+    for (const record of records) {
+      for (const word of record.line.words || []) {
+        const key = `${record.lineIndex}:${word.id}`;
+        words.set(key, {
+          ...word,
+          id: key,
+          localWordId: word.id,
+          lineIndex: record.lineIndex,
+          lineNumber: record.number,
+          tokenIndices: [...(word.tokenIndices || [])],
+          globalStart: absolutePosition(record.sourceOffset, word.start),
+          globalEnd: absolutePosition(record.sourceOffset, word.end)
+        });
+      }
+      for (const category of categories) {
+        // This includes per-line singletons and already grouped oi/ui units.
+        for (const sound of record.line.soundGroups?.[category] || []) {
+          if (!collected[category].has(sound.phone)) collected[category].set(sound.phone, []);
+          const occurrences = collected[category].get(sound.phone);
+          for (const occurrence of sound.occurrences) {
+            occurrences.push(copyOccurrence(occurrence, record, totalPhones));
+            categoryCounts[category]++;
+          }
+        }
+      }
+      totalPhones += record.line.occurrences?.length ?? record.line.stats?.phones ?? 0;
+    }
+    const soundGroups = {alliterations: [], assonances: []};
+    for (const category of categories) {
+      const kind = category === 'assonances' ? 'assonance' : 'alliteration';
+      for (const [phone, occurrences] of collected[category]) {
+        soundGroups[category].push(makeSound(phone, kind, occurrences, words, totalPhones, categoryCounts[category]));
+      }
+      soundGroups[category].sort(compareSounds);
+    }
+    const groups = Object.fromEntries(categories.map(category => [category,
+      soundGroups[category].filter(sound => sound.repeated)]));
+    const notable = [...soundGroups.alliterations, ...soundGroups.assonances]
+      .filter(sound => sound.count >= STANZA_POLICY.minimumOccurrences
+        && sound.wordCount >= STANZA_POLICY.minimumWords)
+      .sort(compareSounds);
+    const startNumber = records[0].number;
+    const endNumber = records.at(-1).number;
+    return {
+      id: `sound-block-${records[0].lineIndex}-${records.at(-1).lineIndex}`,
+      index,
+      type: explicit ? 'stanza' : 'passage',
+      explicit,
+      label: `${explicit ? 'Strophe' : 'Passage'} ${index + 1} · lignes ${startNumber}–${endNumber}`,
+      startNumber,
+      endNumber,
+      lineIndices: records.map(record => record.lineIndex),
+      sourceStart: records[0].sourceOffset,
+      sourceEnd: records.at(-1).sourceOffset + records.at(-1).original.length,
+      soundGroups,
+      groups,
+      stats: {
+        lines: records.length,
+        words: words.size,
+        phones: totalPhones,
+        alliterations: groups.alliterations.length,
+        assonances: groups.assonances.length
+      },
+      notable: notable.length > 0,
+      notableSoundCount: notable.length,
+      notableSounds: notable.slice(0, STANZA_POLICY.summaryLimit)
+    };
+  }
+
+  function analyzeStanzas(analysis) {
+    const {explicit, groups} = splitGroups(prepareLines(analysis));
+    return groups.map((records, index) => aggregateGroup(records, index, explicit));
+  }
+
+  return {analyzeStanzas, STANZA_POLICY};
+})();
 __modules["ui.js"]=(()=>{
 const { initialize, transcribe }=__modules["engine.js"];
 const {lookup}=__modules["lexicon.js"];
@@ -2471,6 +2692,7 @@ const {analyzeSonorities,isAssonance}=__modules["sonorities.js"];
 const {applyPoeticReading}=__modules["poetry.js"];
 const {renderSonorityPanel,focusSonority,markSounds}=__modules["sonorities-view.js"];
 const {applySonorityStyle}=__modules["sonority-colors.js"];
+const {analyzeStanzas,STANZA_POLICY}=__modules["stanza-sonorities.js"];
 
 const $ = id => document.getElementById(id);
 let currentResult = null;
@@ -2488,7 +2710,7 @@ const sonorityHiddenPhones = new Map();
 const sonorityCategories={alliterations:true,assonances:true};
 const sonorityVerseCategories=new Map();
 const sonorityCache = new WeakMap();
-const notableSoundMinimum = 4;
+const notableSoundMinimum = STANZA_POLICY.lineMinimumOccurrences;
 
 
 
@@ -2911,6 +3133,288 @@ function analyzeRhymes(lines, caesuras) {
   return verses;
 }
 
+// This scope belongs to the bottom summary. The main inventory stays per verse.
+let sonorityScope = 'line';
+const stanzaCache = new WeakMap();
+const stanzaLineCache = new WeakMap();
+const stanzaStates = new Map();
+const stanzaViews = new Map();
+
+function getStanzas(result) {
+  if (!stanzaCache.has(result)) stanzaCache.set(result, analyzeStanzas(getSonorities(result)));
+  return stanzaCache.get(result);
+}
+
+function stanzaState(blockId) {
+  if (!stanzaStates.has(blockId)) stanzaStates.set(blockId, {
+    selected:new Set(), hiddenPhones:new Set(),
+    categories:{alliterations:true, assonances:true}, detailPhone:null, expanded:false
+  });
+  return stanzaStates.get(blockId);
+}
+
+function resetStanzaSelections() {
+  stanzaStates.clear();
+  stanzaViews.clear();
+}
+
+function syncSonorityScope() {
+  for (const scope of ['line', 'stanza']) {
+    $('sonority-scope-' + scope).setAttribute('aria-pressed', String(scope === sonorityScope));
+  }
+  const title = 'Afficher ou masquer les sons présents une seule fois dans chaque vers';
+  $('sonority-singletons').title = title;
+  $('sonority-singletons').setAttribute('aria-label', '×1, sons présents une fois dans chaque vers');
+  $('stanza-reading').hidden = sonorityScope !== 'stanza';
+}
+
+function stanzaLineAnalysis(block, lineIndex) {
+  if (!stanzaLineCache.has(block)) {
+    const analyses = new Map(block.lineIndices.map(index => [index, {soundGroups:{alliterations:[], assonances:[]}}]));
+    for (const kind of ['alliterations', 'assonances']) {
+      for (const group of block.soundGroups[kind]) {
+        const byLine = new Map();
+        for (const occurrence of group.occurrences) {
+          if (!byLine.has(occurrence.lineIndex)) byLine.set(occurrence.lineIndex, []);
+          byLine.get(occurrence.lineIndex).push(occurrence);
+        }
+        for (const index of block.lineIndices) {
+          analyses.get(index).soundGroups[kind].push({...group, occurrences:byLine.get(index) || []});
+        }
+      }
+    }
+    stanzaLineCache.set(block, analyses);
+  }
+  return stanzaLineCache.get(block).get(lineIndex);
+}
+
+function stanzaSoundDescription(sound) {
+  const plural = (count, singular, multiple) => count + ' ' + (count === 1 ? singular : multiple);
+  return '/' + sound.phone + '/ — ' + plural(sound.count, 'occurrence', 'occurrences') +
+    ' dans ' + plural(sound.wordCount, 'mot', 'mots') + ' et ' + plural(sound.lineCount, 'ligne', 'lignes');
+}
+
+function refreshStanza(view) {
+  const state = stanzaState(view.block.id);
+  const active = sonorityScope === 'stanza' && (state.selected.size > 0 || state.hiddenPhones.size > 0 ||
+    !state.categories.alliterations || !state.categories.assonances);
+  // Never overwrite the verse chip counts with the aggregated stanza counts.
+  if (active || view.painted) {
+    for (const row of view.rows) {
+      const categories = sonorityVerseCategories.get(row.lineIndex) || sonorityCategories;
+      const hidden = sonorityHiddenPhones.get(row.lineIndex) || new Set();
+      focusSonority(row.entry, row.lineAnalysis, sonoritySelections.get(row.lineIndex) || new Set(), {
+        categories, hiddenPhones:hidden, showSingletons
+      });
+      if (!active) continue;
+      const groups = [...row.analysis.soundGroups.alliterations, ...row.analysis.soundGroups.assonances];
+      const allowed = group => {
+        const kind = group.kind === 'assonance' ? 'assonances' : 'alliterations';
+        return categories[kind] && state.categories[kind] && !state.hiddenPhones.has(group.phone) && !hidden.has(group.phone);
+      };
+      const focused = new Set(groups.filter(group => allowed(group) && state.selected.has(group.phone)).map(group => group.phone));
+      if (focused.size) markSounds(row.original, groups.filter(allowed), focused);
+      else if (state.selected.size || state.hiddenPhones.size) {
+        // Hiding the last focused sound leaves the stanza uncoloured; it must
+        // not bring back the overview or a previous verse selection.
+        markSounds(row.original, [], new Set([...state.selected, ...state.hiddenPhones]));
+      }
+      else {
+        const baseline = [...row.lineAnalysis.soundGroups.alliterations, ...row.lineAnalysis.soundGroups.assonances];
+        const visible = baseline.filter(group => allowed(group) && (showSingletons || group.count > 1));
+        const selected = sonoritySelections.get(row.lineIndex) || new Set();
+        markSounds(row.original, visible, new Set(visible.filter(group => selected.has(group.phone)).map(group => group.phone)));
+      }
+    }
+  }
+  view.painted = active;
+  const sounds = [...view.block.soundGroups.alliterations, ...view.block.soundGroups.assonances];
+  const byPhone = new Map(sounds.map(sound => [sound.phone, sound]));
+  if (view.panel) {
+    focusSonority(view.panel, view.block, state.selected, {...state, showSingletons:true});
+    for (const chip of view.panel.querySelectorAll('.sonority-chip')) {
+      const sound = byPhone.get(chip.dataset.phone);
+      chip.dataset.lines = sound.lineCount;
+      chip.setAttribute('aria-label', chip.getAttribute('aria-label') + ' · ' + sound.lineCount + ' lignes concernées');
+      chip.title += ' · ' + sound.lineCount + ' lignes concernées';
+    }
+  }
+  const sound = byPhone.get(state.detailPhone);
+  if (view.detail) {
+    view.detail.hidden = !sound;
+    if (sound) {
+      const notes = [stanzaSoundDescription(sound)];
+      if (sound.uncertain) notes.push('Lecture variable ou proposée.');
+      if (sound.unalignedCount) notes.push(sound.unalignedCount + ' occurrence(s) sans correspondance graphique certaine.');
+      if (state.hiddenPhones.has(sound.phone)) notes.push('Couleur masquée.');
+      view.detail.textContent = notes.join(' ');
+    }
+  }
+  for (const chip of view.summaryChips) {
+    const phone = chip.dataset.phone;
+    const selected = state.selected.has(phone), hidden = state.hiddenPhones.has(phone);
+    const status = hidden ? 'Couleur masquée. Cliquez pour la rétablir avec les autres sons sélectionnés.'
+      : selected ? 'Son sélectionné. Cliquez pour masquer sa couleur.'
+      : 'Cliquez pour ajouter ce son aux autres sons sélectionnés.';
+    chip.dataset.sonorityState = hidden ? 'hidden' : selected ? 'focused' : 'visible';
+    chip.classList.toggle('sonority-hidden', hidden);
+    chip.setAttribute('aria-pressed', String(selected));
+    chip.setAttribute('aria-label', stanzaSoundDescription(byPhone.get(phone)) + '. ' + status);
+    chip.title = chip.getAttribute('aria-label');
+  }
+}
+
+function clearStanzaFocus(lineIndex) {
+  if (sonorityScope !== 'stanza') return;
+  for (const view of stanzaViews.values()) {
+    if (!view.block.lineIndices.includes(lineIndex)) continue;
+    const state = stanzaState(view.block.id);
+    state.selected.clear();
+    state.hiddenPhones.clear();
+    state.categories = {alliterations:true, assonances:true};
+    refreshStanza(view);
+  }
+}
+
+function clearStanzaCategory(kind, lineIndex) {
+  for (const view of stanzaViews.values()) {
+    if (lineIndex !== undefined && !view.block.lineIndices.includes(lineIndex)) continue;
+    const state = stanzaState(view.block.id);
+    for (const phone of state.selected) {
+      if ((isAssonance(phone) ? 'assonances' : 'alliterations') === kind) state.selected.delete(phone);
+    }
+  }
+}
+
+function selectStanzaSound(blockId, phone) {
+  const state = stanzaState(blockId);
+  if (state.hiddenPhones.delete(phone)) state.selected.add(phone);
+  else if (state.selected.delete(phone)) state.hiddenPhones.add(phone);
+  else state.selected.add(phone);
+  state.detailPhone = phone;
+  let rebuild = false;
+  if (state.selected.has(phone)) {
+    const kind = isAssonance(phone) ? 'assonances' : 'alliterations';
+    rebuild = !state.categories[kind];
+    state.categories[kind] = true;
+    const block = getStanzas(currentResult).find(candidate => candidate.id === blockId);
+    for (const index of block.lineIndices) {
+      const categories = sonorityVerseCategories.get(index) || {...sonorityCategories};
+      if (!categories[kind]) rebuild = true;
+      categories[kind] = true;
+      sonorityVerseCategories.set(index, categories);
+      sonorityHiddenPhones.get(index)?.delete(phone);
+    }
+  }
+  // The shortcut and full inventory share one state. Most clicks only repaint
+  // this stanza and keep the rest of the result DOM and phonetics untouched.
+  if (rebuild) render(currentResult);
+  else {
+    const view = stanzaViews.get(blockId);
+    if (view) refreshStanza(view);
+  }
+}
+
+function revealStanza(blockId, phone) {
+  if (phone) selectStanzaSound(blockId, phone);
+  const anchor = stanzaViews.get(blockId)?.anchor;
+  anchor?.scrollIntoView({block:'start', behavior:'auto'});
+  anchor?.focus({preventScroll:true});
+}
+
+function renderStanzaInventory(view) {
+  const {block} = view;
+  const state = stanzaState(block.id);
+  const panel = document.createElement('div');
+  panel.id = 'inventory-' + block.id;
+  panel.className = 'stanza-inventory';
+  renderSonorityPanel(panel, block, {
+    ...state, showSingletons:true,
+    onSelect:phone => selectStanzaSound(block.id, phone),
+    onToggleCategory:kind => {
+      state.categories[kind] = !state.categories[kind];
+      if (!state.categories[kind]) for (const phone of state.selected) {
+        if ((isAssonance(phone) ? 'assonances' : 'alliterations') === kind) state.selected.delete(phone);
+      }
+      renderStanzaSummary(getStanzas(currentResult));
+      stanzaViews.get(block.id)?.panel.querySelector('[data-category="' + kind + '"]')?.focus({preventScroll:true});
+    }
+  });
+  panel.querySelector('.sonorities-panel').setAttribute('aria-label', 'Tous les sons de ' + block.label);
+  for (const button of panel.querySelectorAll('.sonority-category-toggle')) {
+    button.title = 'Afficher ou masquer cette catégorie dans cet inventaire de strophe.';
+  }
+  view.panel = panel;
+  return panel;
+}
+
+function renderStanzaSummary(blocks) {
+  $('sonority-summary-note').textContent = 'Au moins 8 occurrences dans 4 mots pour un même son. Cliquez pour cumuler les sons dans la strophe ; recliquez pour masquer ou rétablir leur couleur. Repérage exploratoire.';
+  const list = $('sonority-summary-list');
+  const items = document.createDocumentFragment();
+  for (const view of stanzaViews.values()) {
+    view.panel = null; view.detail = null; view.summaryChips = [];
+  }
+  for (const block of blocks) {
+    if (!block.notableSounds.length) continue;
+    const state = stanzaState(block.id);
+    const view = stanzaViews.get(block.id);
+    const item = document.createElement('li');
+    item.className = 'notable-stanza';
+    item.dataset.stanzaId = block.id;
+    const jump = document.createElement('button');
+    jump.type = 'button';
+    jump.className = 'stanza-jump';
+    jump.textContent = block.label;
+    jump.addEventListener('click', () => revealStanza(block.id));
+    const details = document.createElement('div');
+    details.className = 'notable-details';
+    for (const sound of block.notableSounds) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'notable-sound';
+      chip.dataset.phone = sound.phone;
+      chip.dataset.kind = sound.kind;
+      chip.textContent = '/' + sound.phone + '/ ×' + sound.count;
+      chip.title = stanzaSoundDescription(sound);
+      chip.setAttribute('aria-label', stanzaSoundDescription(sound) + '. Isoler dans ' + block.label);
+      chip.setAttribute('aria-pressed', String(state.selected.has(sound.phone)));
+      applySonorityStyle(chip, [sound.phone]);
+      chip.addEventListener('click', () => revealStanza(block.id, sound.phone));
+      details.append(chip);
+      view?.summaryChips.push(chip);
+    }
+    const explore = document.createElement('button');
+    explore.type = 'button';
+    explore.className = 'stanza-explore';
+    explore.textContent = 'Tous les sons';
+    explore.setAttribute('aria-expanded', String(state.expanded));
+    explore.setAttribute('aria-controls', 'inventory-' + block.id);
+    explore.addEventListener('click', () => {
+      state.expanded = !state.expanded;
+      renderStanzaSummary(blocks);
+      list.querySelector('[data-stanza-id="' + block.id + '"] .stanza-explore')?.focus({preventScroll:true});
+    });
+    item.append(jump, details, explore);
+    if (view) {
+      if (state.expanded) item.append(renderStanzaInventory(view));
+      const detail = document.createElement('p');
+      detail.className = 'stanza-detail';
+      detail.setAttribute('role', 'status');
+      detail.setAttribute('aria-live', 'polite');
+      view.detail = detail;
+      item.append(detail);
+      refreshStanza(view);
+    }
+    items.append(item);
+  }
+  list.replaceChildren(items);
+  const hasNotable = blocks.some(block => block.notableSounds.length);
+  list.hidden = !hasNotable;
+  $('sonority-summary-empty').hidden = hasNotable;
+  $('sonority-summary-empty').textContent = 'Aucun groupe n’atteint le seuil de 8 occurrences dans 4 mots.';
+}
+
 function renderOriginal(container, {tokens, original}, {
   meter, caesuras = [], internalSpans = [], showUncertainty = true
 } = {}) {
@@ -3053,6 +3557,15 @@ function renderSonoritySummary(analysis) {
     list.replaceChildren();
     return;
   }
+  if (sonorityScope === 'stanza') {
+    renderStanzaSummary(getStanzas(currentResult));
+    return;
+  }
+  for (const view of stanzaViews.values()) {
+    view.panel = null; view.detail = null; view.summaryChips = [];
+  }
+  $('sonority-summary-note').textContent = 'Un même son répété au moins 4 fois dans un vers. Cliquez sur un son pour le surligner.';
+  $('sonority-summary-empty').textContent = 'Aucun vers n’atteint ce seuil.';
 
   const items = document.createDocumentFragment();
   let verseNumber = 0;
@@ -3123,6 +3636,11 @@ function renderSonoritySummary(analysis) {
 function render(result) {
   currentResult = result;
   const soundAnalysis = sonoritiesEnabled ? getSonorities(result) : null;
+  const blocks = soundAnalysis ? getStanzas(result) : [];
+  const blocksByLine = new Map();
+  for (const block of blocks) for (const index of block.lineIndices) blocksByLine.set(index, block);
+  stanzaViews.clear();
+  syncSonorityScope();
   const showRhymes = $('result-section').dataset.rhymes !== 'false';
   $('sonorities-description').hidden=!sonoritiesEnabled;
   $('sonorities-enabled').setAttribute('aria-pressed', String(sonoritiesEnabled));
@@ -3133,9 +3651,17 @@ function render(result) {
   let verseNumber = 0;
   for (const [lineIndex,line] of result.lines.entries()) {
     if (!line.original.trim()) continue;
+    const block = blocksByLine.get(lineIndex);
     const row = document.createElement('article');
     row.className = 'line-result';
     row.dataset.lineIndex = lineIndex;
+    if (block) row.dataset.stanzaId = block.id;
+    if (block && block.lineIndices[0] === lineIndex) {
+      row.id = 'sonority-' + block.id;
+      row.dataset.stanzaAnchor = 'true';
+      row.tabIndex = -1;
+      stanzaViews.set(block.id, {block, anchor:row, rows:[], summaryChips:[], painted:false});
+    }
     if (previousVerse >= 0 && lineIndex > previousVerse + 1) row.classList.add('stanza-start');
     previousVerse = lineIndex;
     const number = document.createElement('span');
@@ -3161,6 +3687,7 @@ function render(result) {
       const hiddenPhones=sonorityHiddenPhones.get(lineIndex)||new Set();sonorityHiddenPhones.set(lineIndex,hiddenPhones);
       const categories=sonorityVerseCategories.get(lineIndex)||{...sonorityCategories};sonorityVerseCategories.set(lineIndex,categories);
       renderSonorityPanel(entry,analysis,{selected,hiddenPhones,categories,showSingletons,onToggleCategory:kind=>toggleSonorityCategory(kind,lineIndex),onSelect:phone=>{
+        clearStanzaFocus(lineIndex);
         if (hiddenPhones.has(phone)) hiddenPhones.delete(phone);
         else if (selected.delete(phone)) hiddenPhones.add(phone);
         else selected.add(phone);
@@ -3168,6 +3695,8 @@ function render(result) {
         else sonoritySelections.delete(lineIndex);
         focusSonority(entry,analysis,selected,{hiddenPhones,categories,showSingletons});
       }});
+      if (block) stanzaViews.get(block.id).rows.push({entry, original, lineIndex,
+        lineAnalysis:analysis, analysis:stanzaLineAnalysis(block, lineIndex)});
     }
     if (line.classicalRegular !== null) {
       const mark = document.createElement('span');
@@ -3182,6 +3711,7 @@ function render(result) {
     fragment.append(row);
   }
   $('results').replaceChildren(fragment);
+  for (const view of stanzaViews.values()) refreshStanza(view);
   renderSonoritySummary(soundAnalysis);
   $('result-section').style.setProperty('--verse-number-digits', String(Math.max(2, String(verseNumber).length)));
   $('result-section').hidden = false;
@@ -3197,6 +3727,7 @@ function categoryState(kind){
 function toggleSonorityCategory(kind,lineIndex){
   const global=lineIndex===undefined;
   const enabled=global?categoryState(kind)!=='true':!(sonorityVerseCategories.get(lineIndex)||sonorityCategories)[kind];
+  if (!enabled && global) clearStanzaCategory(kind);
   if(global)sonorityCategories[kind]=enabled;
   for(const [i,line]of (currentResult?.lines||[]).entries()){
     if(!line.original?.trim()||!global&&i!==lineIndex)continue;
@@ -3252,6 +3783,7 @@ async function run(event) {
     notableSonoritySelections.clear();
     sonorityHiddenPhones.clear();
     sonorityVerseCategories.clear();
+    resetStanzaSelections();
     render(result);
     const verseCount = result.lines.filter(line => line.original.trim()).length;
     status.textContent = `${verseCount.toLocaleString('fr-FR')} ${verseCount === 1 ? 'vers analysé' : 'vers analysés'}.`;
@@ -3340,6 +3872,16 @@ $('caesuras-enabled').addEventListener('click', event => {
   if (currentResult) render(currentResult);
 });
 $('sonorities-enabled').addEventListener('click',()=>setSonorities(!sonoritiesEnabled));
+for (const scope of ['line', 'stanza']) {
+  $('sonority-scope-' + scope).addEventListener('click', () => {
+    sonorityScope = scope;
+    syncSonorityScope();
+    if (currentResult) {
+      for (const view of stanzaViews.values()) refreshStanza(view);
+      renderSonoritySummary(sonoritiesEnabled ? getSonorities(currentResult) : null);
+    }
+  });
+}
 for(const kind of ['alliterations','assonances'])$('sonority-'+kind).addEventListener('click',()=>toggleSonorityCategory(kind));
 $('sonority-singletons').addEventListener('click',()=>{
   showSingletons=!showSingletons;

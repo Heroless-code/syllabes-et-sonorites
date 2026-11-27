@@ -5,6 +5,7 @@ const {analyzeSonorities,isAssonance}=__modules["sonorities.js"];
 const {applyPoeticReading}=__modules["poetry.js"];
 const {renderSonorityPanel,focusSonority,markSounds}=__modules["sonorities-view.js"];
 const {applySonorityStyle}=__modules["sonority-colors.js"];
+const {analyzeStanzas,STANZA_POLICY}=__modules["stanza-sonorities.js"];
 
 const $ = id => document.getElementById(id);
 let currentResult = null;
@@ -22,7 +23,7 @@ const sonorityHiddenPhones = new Map();
 const sonorityCategories={alliterations:true,assonances:true};
 const sonorityVerseCategories=new Map();
 const sonorityCache = new WeakMap();
-const notableSoundMinimum = 4;
+const notableSoundMinimum = STANZA_POLICY.lineMinimumOccurrences;
 
 
 
@@ -30,6 +31,8 @@ const notableSoundMinimum = 4;
 /* @include caesuras */
 
 /* @include rhymes */
+
+/* @include stanza-ui */
 
 function renderOriginal(container, {tokens, original}, {
   meter, caesuras = [], internalSpans = [], showUncertainty = true
@@ -173,6 +176,15 @@ function renderSonoritySummary(analysis) {
     list.replaceChildren();
     return;
   }
+  if (sonorityScope === 'stanza') {
+    renderStanzaSummary(getStanzas(currentResult));
+    return;
+  }
+  for (const view of stanzaViews.values()) {
+    view.panel = null; view.detail = null; view.summaryChips = [];
+  }
+  $('sonority-summary-note').textContent = 'Un même son répété au moins 4 fois dans un vers. Cliquez sur un son pour le surligner.';
+  $('sonority-summary-empty').textContent = 'Aucun vers n’atteint ce seuil.';
 
   const items = document.createDocumentFragment();
   let verseNumber = 0;
@@ -243,6 +255,11 @@ function renderSonoritySummary(analysis) {
 function render(result) {
   currentResult = result;
   const soundAnalysis = sonoritiesEnabled ? getSonorities(result) : null;
+  const blocks = soundAnalysis ? getStanzas(result) : [];
+  const blocksByLine = new Map();
+  for (const block of blocks) for (const index of block.lineIndices) blocksByLine.set(index, block);
+  stanzaViews.clear();
+  syncSonorityScope();
   const showRhymes = $('result-section').dataset.rhymes !== 'false';
   $('sonorities-description').hidden=!sonoritiesEnabled;
   $('sonorities-enabled').setAttribute('aria-pressed', String(sonoritiesEnabled));
@@ -253,9 +270,17 @@ function render(result) {
   let verseNumber = 0;
   for (const [lineIndex,line] of result.lines.entries()) {
     if (!line.original.trim()) continue;
+    const block = blocksByLine.get(lineIndex);
     const row = document.createElement('article');
     row.className = 'line-result';
     row.dataset.lineIndex = lineIndex;
+    if (block) row.dataset.stanzaId = block.id;
+    if (block && block.lineIndices[0] === lineIndex) {
+      row.id = 'sonority-' + block.id;
+      row.dataset.stanzaAnchor = 'true';
+      row.tabIndex = -1;
+      stanzaViews.set(block.id, {block, anchor:row, rows:[], summaryChips:[], painted:false});
+    }
     if (previousVerse >= 0 && lineIndex > previousVerse + 1) row.classList.add('stanza-start');
     previousVerse = lineIndex;
     const number = document.createElement('span');
@@ -281,6 +306,7 @@ function render(result) {
       const hiddenPhones=sonorityHiddenPhones.get(lineIndex)||new Set();sonorityHiddenPhones.set(lineIndex,hiddenPhones);
       const categories=sonorityVerseCategories.get(lineIndex)||{...sonorityCategories};sonorityVerseCategories.set(lineIndex,categories);
       renderSonorityPanel(entry,analysis,{selected,hiddenPhones,categories,showSingletons,onToggleCategory:kind=>toggleSonorityCategory(kind,lineIndex),onSelect:phone=>{
+        clearStanzaFocus(lineIndex);
         if (hiddenPhones.has(phone)) hiddenPhones.delete(phone);
         else if (selected.delete(phone)) hiddenPhones.add(phone);
         else selected.add(phone);
@@ -288,6 +314,8 @@ function render(result) {
         else sonoritySelections.delete(lineIndex);
         focusSonority(entry,analysis,selected,{hiddenPhones,categories,showSingletons});
       }});
+      if (block) stanzaViews.get(block.id).rows.push({entry, original, lineIndex,
+        lineAnalysis:analysis, analysis:stanzaLineAnalysis(block, lineIndex)});
     }
     if (line.classicalRegular !== null) {
       const mark = document.createElement('span');
@@ -302,6 +330,7 @@ function render(result) {
     fragment.append(row);
   }
   $('results').replaceChildren(fragment);
+  for (const view of stanzaViews.values()) refreshStanza(view);
   renderSonoritySummary(soundAnalysis);
   $('result-section').style.setProperty('--verse-number-digits', String(Math.max(2, String(verseNumber).length)));
   $('result-section').hidden = false;
@@ -317,6 +346,7 @@ function categoryState(kind){
 function toggleSonorityCategory(kind,lineIndex){
   const global=lineIndex===undefined;
   const enabled=global?categoryState(kind)!=='true':!(sonorityVerseCategories.get(lineIndex)||sonorityCategories)[kind];
+  if (!enabled && global) clearStanzaCategory(kind);
   if(global)sonorityCategories[kind]=enabled;
   for(const [i,line]of (currentResult?.lines||[]).entries()){
     if(!line.original?.trim()||!global&&i!==lineIndex)continue;
@@ -372,6 +402,7 @@ async function run(event) {
     notableSonoritySelections.clear();
     sonorityHiddenPhones.clear();
     sonorityVerseCategories.clear();
+    resetStanzaSelections();
     render(result);
     const verseCount = result.lines.filter(line => line.original.trim()).length;
     status.textContent = `${verseCount.toLocaleString('fr-FR')} ${verseCount === 1 ? 'vers analysé' : 'vers analysés'}.`;
@@ -460,6 +491,16 @@ $('caesuras-enabled').addEventListener('click', event => {
   if (currentResult) render(currentResult);
 });
 $('sonorities-enabled').addEventListener('click',()=>setSonorities(!sonoritiesEnabled));
+for (const scope of ['line', 'stanza']) {
+  $('sonority-scope-' + scope).addEventListener('click', () => {
+    sonorityScope = scope;
+    syncSonorityScope();
+    if (currentResult) {
+      for (const view of stanzaViews.values()) refreshStanza(view);
+      renderSonoritySummary(sonoritiesEnabled ? getSonorities(currentResult) : null);
+    }
+  });
+}
 for(const kind of ['alliterations','assonances'])$('sonority-'+kind).addEventListener('click',()=>toggleSonorityCategory(kind));
 $('sonority-singletons').addEventListener('click',()=>{
   showSingletons=!showSingletons;

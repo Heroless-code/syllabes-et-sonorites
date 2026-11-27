@@ -3,14 +3,14 @@ import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 const root = new URL('../', import.meta.url);
 const read = path => readFileSync(new URL(path, root), 'utf8');
 let ui = read('src/ui.js');
-for (const name of ['caesuras', 'rhymes']) {
+for (const name of ['caesuras', 'rhymes', 'stanza-ui']) {
   const marker = '/* @include ' + name + ' */';
   if (!ui.includes(marker)) throw new Error('Missing source marker for ' + name);
   ui = ui.replace(marker, () => read('src/' + name + '.js').trim());
 }
 const lexicon = read('src/syllaber-lexicon.js');
 const engine = read('src/syllaber-engine.js');
-const modules = read('src/phonetics.js') + ui;
+const modules = read('src/phonetics.js') + read('src/stanza-sonorities.js') + ui;
 const template = read('src/template.html');
 function page(values) {
   let html = template;

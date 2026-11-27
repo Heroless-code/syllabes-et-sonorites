@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "application": "Syllaber — Syllabes et sonorités",
+  "series": "Strophes — versions locales",
+  "timezone": "Europe/Paris",
+  "baseCommit": "18985c5d79f2b27c8a1abda1efad9b77cdbd0390",
+  "versions": [
+    {
+      "version": 1,
+      "createdAt": "2026-11-27T19:05:25.999Z",
+      "description": "Analyse des sonorités par strophe et passage, isolement multi-lignes, seuils et aperçu local validés.",
+      "baseCommit": "18985c5d79f2b27c8a1abda1efad9b77cdbd0390",
+      "html": {
+        "filename": "downloads/syllaber.html",
+        "bytes": 11217041,
+        "sha256": "75e12b58f7a132eb2a0b46ea6914265276e2bd4b0b8a75081c5961bee3014322"
+      },
+      "archive": {
+        "filename": "Syllaber - Strophes - version locale 1.zip",
+        "bytes": 24278689,
+        "sha256": "f8d95ecaf470e135d4cf2d68cc5df65a25513904e61989bc1d695fdb36e675d2"
+      },
+      "filesVerified": 52
+    },
+    {
+      "version": 2,
+      "createdAt": "2026-11-27T19:30:53.169Z",
+      "description": "Sélecteur Vers/Strophes dans le récapitulatif uniquement, analyse principale par vers et isolement direct des sons remarquables de strophe.",
+      "baseCommit": "18985c5d79f2b27c8a1abda1efad9b77cdbd0390",
+      "html": {
+        "filename": "downloads/syllaber.html",
+        "bytes": 11219089,
+        "sha256": "612d968af7adf3198d848fb2e6a32473d5373a46dc88eedae27a1d1c32df708d"
+      },
+      "archive": {
+        "filename": "Syllaber - Strophes - version locale 2.zip",
+        "bytes": 24442236,
+        "sha256": "ea156517c6481a655cbced5b9243909e53c4b36541687edb723915be924ce340"
+      },
+      "filesVerified": 54
+    },
+    {
+      "version": 3,
+      "createdAt": "2026-11-27T20:42:37.713Z",
+      "description": "Cumul des sonorités remarquables par strophe, masquage et restauration indépendants, état partagé avec Tous les sons et sélection vide sans retour automatique des couleurs.",
+      "baseCommit": "18985c5d79f2b27c8a1abda1efad9b77cdbd0390",
+      "html": {
+        "filename": "downloads/syllaber.html",
+        "bytes": 11220278,
+        "sha256": "892cb787108d386aba01a6f37c12f5ffe9e583277ebcc334554cfd69feaeb533"
+      },
+      "archive": {
+        "filename": "Syllaber - Strophes - version locale 3.zip",
+        "bytes": 24471400,
+        "sha256": "bc16237416086b53ace47c88d6341f95402b46e40a03eb366eb8dbc2866e7158"
+      },
+      "filesVerified": 54
+    }
+  ]
+}
